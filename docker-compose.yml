@@ -22,9 +22,12 @@ services:
       RAG_AGENT_LLM_BASE_URL: ${RAG_AGENT_LLM_BASE_URL:-http://host.docker.internal:1234/v1}
       RAG_AGENT_LLM_MODEL: ${RAG_AGENT_LLM_MODEL:-google/gemma-4-26b-a4b-qat}
       RAG_AGENT_LLM_API_KEY: ${RAG_AGENT_LLM_API_KEY:-}
+      RAG_AGENT_LLM_REASONING_EFFORT: ${RAG_AGENT_LLM_REASONING_EFFORT:-}
       RAG_AGENT_ENGINE: ${RAG_AGENT_ENGINE:-loop}
       RAG_AGENT_POLICY: ${RAG_AGENT_POLICY:-single}
       RAG_AGENT_TRACING: ${RAG_AGENT_TRACING:-off}
+      RAG_AGENT_ENFORCE_RETRIEVAL: ${RAG_AGENT_ENFORCE_RETRIEVAL:-true}
+      RAG_AGENT_MAX_CONCURRENT_ASKS: ${RAG_AGENT_MAX_CONCURRENT_ASKS:-0}
       # Optional SQLite session persistence (empty = in-memory). If enabled under `read_only: true`,
       # mount a writable volume owned by uid 10001 (e.g. `rag_agent_data:/data` and set
       # `RAG_AGENT_SESSION_DB_PATH=/data/sessions.db`).

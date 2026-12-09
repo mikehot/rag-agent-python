@@ -13,4 +13,4 @@ services:
       RAG_AGENT_KB_BASE_URL: http://backend:8080
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy

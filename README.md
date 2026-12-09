@@ -27,7 +27,7 @@ A working service with small, pre-registered evaluations. It runs locally agains
 | Cloud model evaluation (`GLM-5.3-Flash-Event`) | done (Pre-flight `8/8` + Cell C `multi_turn_v2` × 3 runs): Turn 2 session accuracy 6/8 (`enforced=off`) and 5.33/8 (`enforced=on`), 95.8% spontaneous Turn-2 re-retrieval even with `enforced=off`, 0 ACL leaks across all 6 runs ([report](evaluation/reports/glm-5.3-flash-eval-2026-11-07.md)) |
 | OpenTelemetry tracing | done: allow-listed attributes only, console output only (no network exporter) |
 | Docker / compose | done: non-root, read-only filesystem, health check; one-command stack with the Java repository |
-| CI | `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest` on pushes to `main` and on every pull request |
+| CI | `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy src`, `pytest` on pushes to `main` and on every pull request |
 | Demo | scripted drivers (`scripts/demo.py`, `scripts/demo_admin.py`) and a silent 3 min 47 s terminal recording in the Java repository ([notes](docs/DEMO_VIDEO.md)) |
 
 **Not done:** a network trace exporter; a session store shared between processes (sessions are
@@ -159,6 +159,7 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
 uv sync
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+uv run mypy src
 uv run uvicorn rag_agent.main:app --reload
 ```
 
