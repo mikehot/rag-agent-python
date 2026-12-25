@@ -210,7 +210,7 @@ def create_app(
     sessions: SessionStore | SqliteSessionStore | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
-    telemetry.configure(settings.tracing)
+    telemetry.configure(settings.tracing, otlp_endpoint=settings.otlp_endpoint)
     for name in unknown_settings(dict(os.environ)):
         log.warning("ignoring unknown setting %s (not supported by this version)", name)
     kb_factory = kb_factory or default_kb_factory
@@ -316,6 +316,8 @@ def create_app(
         with telemetry.tracer().start_as_current_span("agent.ask") as span:
             telemetry.set_attributes(
                 span,
+                gen_ai__operation__name="invoke_agent",
+                gen_ai__agent__name="rag-agent-python",
                 agent__engine=settings.engine,
                 agent__policy=settings.policy,
                 agent__streaming=on_event is not None,

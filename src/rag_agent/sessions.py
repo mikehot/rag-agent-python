@@ -1,17 +1,20 @@
-"""In-memory conversation history for multi-turn questions.
+"""Conversation history stores (in-memory and optional SQLite WAL) for multi-turn questions.
 
 Design constraints, because this holds user text:
 
 * **Owner-bound.** A session is usable only with the bearer token that created it. The token is
-  never stored; a keyed hash with a per-process random salt is, so it cannot be recovered or
-  compared across restarts. Presenting someone else's session id is indistinguishable from
-  presenting an unknown one.
+  never stored; a keyed HMAC hash with a random salt is (per-process for ``SessionStore``, or
+  persisted in the SQLite ``meta`` table for ``SqliteSessionStore``), so the raw token cannot be
+  recovered. Presenting someone else's session id is indistinguishable from presenting an unknown
+  one.
 * **Opt-in.** Nothing is remembered unless the caller asks (``remember`` or a session id).
 * **Only questions and final answers.** Tool output is never stored, so every turn retrieves again
   with the caller's *current* permissions. What a user was shown earlier can still reappear in an
   answer they were given, so sessions are short-lived and bounded.
 * **Bounded and expiring.** Time to live, number of sessions, turns per session, answer length.
-* **Process-local.** Restarting the service forgets every session; nothing is persisted.
+* **Persistence is opt-in.** ``SessionStore`` is process-local in memory; set
+  ``RAG_AGENT_SESSION_DB_PATH`` to use ``SqliteSessionStore`` (WAL mode) across restarts on a
+  single node.
 """
 
 from __future__ import annotations

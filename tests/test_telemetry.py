@@ -24,7 +24,12 @@ def search_then(text: str) -> Scripted:
     call = ToolCall(
         "c", "search_knowledge", json.dumps({"query": "绝密的问题文本"}, ensure_ascii=False)
     )
-    return Scripted(AssistantTurn(None, [call]), AssistantTurn(text))
+    return Scripted(
+        AssistantTurn(
+            None, [call], finish_reason="tool_calls", prompt_tokens=120, completion_tokens=18
+        ),
+        AssistantTurn(text, finish_reason="stop", prompt_tokens=210, completion_tokens=42),
+    )
 
 
 def by_name(exporter: InMemorySpanExporter) -> dict[str, list]:
@@ -48,6 +53,19 @@ def test_a_request_produces_a_root_span_with_model_and_tool_children(spans) -> N
     assert root.attributes["agent.turns"] == 2
     assert root.attributes["agent.tool_calls"] == 1
     assert root.attributes["agent.cited_documents"] == 1
+    assert root.attributes["gen_ai.operation.name"] == "invoke_agent"
+    assert root.attributes["gen_ai.agent.name"] == "rag-agent-python"
+    llm_first, llm_second = named["llm.chat"]
+    assert llm_first.attributes["gen_ai.operation.name"] == "chat"
+    assert llm_first.attributes["gen_ai.request.model"] == llm_first.attributes["llm.model"]
+    assert llm_first.attributes["gen_ai.usage.input_tokens"] == 120
+    assert llm_first.attributes["gen_ai.usage.output_tokens"] == 18
+    assert llm_first.attributes["gen_ai.response.finish_reasons"] == ("tool_calls",)
+    assert llm_second.attributes["gen_ai.usage.input_tokens"] == 210
+    assert llm_second.attributes["gen_ai.usage.output_tokens"] == 42
+    assert llm_second.attributes["gen_ai.response.finish_reasons"] == ("stop",)
+    assert named["tool.call"][0].attributes["gen_ai.operation.name"] == "execute_tool"
+    assert named["tool.call"][0].attributes["gen_ai.tool.name"] == "search_knowledge"
     assert named["tool.call"][0].attributes["tool.name"] == "search_knowledge"
     assert named["tool.call"][0].attributes["tool.outcome"] == "ok"
 
@@ -68,8 +86,13 @@ def test_spans_never_carry_user_text_answers_tokens_or_session_ids(spans) -> Non
 
 
 def test_setting_an_attribute_that_is_not_on_the_allow_list_is_an_error(spans) -> None:
-    with telemetry.tracer().start_as_current_span("x") as span, pytest.raises(ValueError):
-        telemetry.set_attributes(span, tool__arguments="{}")
+    with telemetry.tracer().start_as_current_span("x") as span:
+        with pytest.raises(ValueError):
+            telemetry.set_attributes(span, tool__arguments="{}")
+        with pytest.raises(ValueError):
+            telemetry.set_attributes(span, gen_ai__prompt="secret")
+        with pytest.raises(ValueError):
+            telemetry.set_attributes(span, gen_ai__tool__call__arguments="{}")
 
 
 def test_the_streaming_path_is_traced_from_the_worker_thread(spans) -> None:
@@ -100,7 +123,27 @@ def test_console_mode_prints_spans_and_unknown_modes_are_rejected(capsys) -> Non
     finally:
         telemetry.reset()
     with pytest.raises(ValueError):
-        telemetry.configure("otlp")
+        telemetry.configure("jaeger")
+
+
+def test_otlp_mode_configures_http_exporter_and_validates_endpoint() -> None:
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+    try:
+        telemetry.configure("otlp", otlp_endpoint="http://127.0.0.1:4318/v1/traces")
+        provider = telemetry._managed_provider
+        assert provider is not None
+        processors = provider._active_span_processor._span_processors
+        assert len(processors) == 1
+        assert isinstance(processors[0], BatchSpanProcessor)
+        assert isinstance(processors[0].span_exporter, OTLPSpanExporter)
+        assert processors[0].span_exporter._endpoint == "http://127.0.0.1:4318/v1/traces"
+    finally:
+        telemetry.reset()
+    assert telemetry._managed_provider is None
+    with pytest.raises(ValueError):
+        telemetry.configure("otlp", otlp_endpoint="ftp://127.0.0.1:4318/v1/traces")
 
 
 def test_cited_documents_counts_files_not_chunks() -> None:

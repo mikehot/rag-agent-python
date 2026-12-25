@@ -22,16 +22,15 @@ A working service with small, pre-registered evaluations. It runs locally agains
 | LangGraph version of the same agent | done: `RAG_AGENT_ENGINE=graph`; identical to the loop on scripted scenarios (including remembered conversations); same pass counts on 5 live sets; see [the report](evaluation/reports/langgraph-local-2026-10-14.md) |
 | Tool-call evaluation | done: 26 dev + 27 held-out cases, one run per cell; see [the report](evaluation/reports/tool-calls-v1-local-2026-10-14.md) |
 | Cross-document questions | done, **opt-in**: `RAG_AGENT_POLICY=decompose`. On 12 compound questions the Java single retrieval passed 6, the agent 9, decomposition 12, with the held-out control unchanged (26/27); an observation on twelve questions, not an established effect ([report](evaluation/reports/cross-document-decomposition-local-2026-10-14.md)) |
-| Conversation memory | done, opt-in, in-process; follow-ups 5/8 with a session vs 2/8 without on local Gemma 4 26B ([report](evaluation/reports/multi-turn-local-2026-10-14.md)), and 6/8 × 3 runs on cloud `GLM-5.3-Flash-Event` ([report](evaluation/reports/glm-5.3-flash-eval-2026-11-07.md)) |
+| Conversation memory | done, opt-in (in-memory by default, optional SQLite WAL via `RAG_AGENT_SESSION_DB_PATH`); follow-ups 5/8 with a session vs 2/8 without on local Gemma 4 26B ([report](evaluation/reports/multi-turn-local-2026-10-14.md)), and 6/8 × 3 runs on cloud `GLM-5.3-Flash-Event` ([report](evaluation/reports/glm-5.3-flash-eval-2026-11-07.md)) |
 | Retrieval enforced on every remembered turn | done: revoked-document repeat 3/3 off, 0/3 on, three valid cases ([report](evaluation/reports/enforce-retrieval-local-2026-10-15.md)) |
 | Cloud model evaluation (`GLM-5.3-Flash-Event`) | done (Pre-flight `8/8` + Cell C `multi_turn_v2` × 3 runs): Turn 2 session accuracy 6/8 (`enforced=off`) and 5.33/8 (`enforced=on`), 95.8% spontaneous Turn-2 re-retrieval even with `enforced=off`, 0 ACL leaks across all 6 runs ([report](evaluation/reports/glm-5.3-flash-eval-2026-11-07.md)) |
-| OpenTelemetry tracing | done: allow-listed attributes only, console output only (no network exporter) |
+| OpenTelemetry tracing | done: allow-listed operational + `gen_ai.*` semantic attributes only; `console` and `otlp` (OTLP/HTTP for Langfuse/Phoenix/Jaeger) |
 | Docker / compose | done: non-root, read-only filesystem, health check; one-command stack with the Java repository |
 | CI | `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy src`, `pytest` on pushes to `main` and on every pull request |
 | Demo | scripted drivers (`scripts/demo.py`, `scripts/demo_admin.py`) and a silent 3 min 47 s terminal recording in the Java repository ([notes](docs/DEMO_VIDEO.md)) |
 
-**Not done:** a network trace exporter; a session store shared between processes (sessions are
-in-process, so several replicas are untested); per-client rate limiting and any load test (a global concurrency cap and per-owner session quota exist, both described below); Cells B (`cross_document_v1`) and D (`revocation_v1`) on a second/third model; a larger or independently written test set; and the fixed refusal after a failed retry has never
+**Not done:** a multi-node shared session store (SQLite WAL persists across single-node restarts, but multi-replica deployments are untested); per-client rate limiting and any load test (a global concurrency cap and per-owner session quota exist, both described below); Cells B (`cross_document_v1`) and D (`revocation_v1`) on a second/third model; a larger or independently written test set; and the fixed refusal after a failed retry has never
 been triggered by a live model.
 
 ## Try it
@@ -94,14 +93,22 @@ curl -s -X DELETE localhost:8090/sessions/<id> -H "Authorization: Bearer $KB_TOK
 ## Tracing
 
 OpenTelemetry spans for every request: `agent.ask` (root) with a child `llm.chat` per model call and a
-`tool.call` per tool call. Off by default; `RAG_AGENT_TRACING=console` prints finished spans to standard
-output. There is no network exporter in this version.
+`tool.call` per tool call. Off by default:
 
-Spans carry behaviour only: engine, policy, durations, counts, outcomes, model name, finish reason and
-token counts. **They never carry the question, the answer, tool arguments, retrieved text, a bearer
-token, a username or a session id.** The allow-list of attribute names lives in
-`src/rag_agent/telemetry.py` and setting any other name raises; tests assert that no span in a real
-request contains any of those values.
+- `RAG_AGENT_TRACING=console` prints finished spans to standard output.
+- `RAG_AGENT_TRACING=otlp` exports spans via OTLP/HTTP (compatible with self-hosted **Langfuse**,
+  **Arize Phoenix**, **Jaeger**, or any OTel Collector). Set `RAG_AGENT_OTLP_ENDPOINT` (or standard
+  `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) and pass any collector auth headers via standard
+  `OTEL_EXPORTER_OTLP_HEADERS`.
+
+Spans carry behaviour only — both the service's keys and OpenTelemetry GenAI semantic conventions
+(`gen_ai.operation.name`, `gen_ai.agent.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`,
+`gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons`, `gen_ai.tool.name`) — plus durations,
+counts, and outcomes. **They never carry the question, the answer, tool arguments, retrieved text, a
+bearer token, a username or a session id.** The allow-list of attribute names lives in
+`src/rag_agent/telemetry.py` and setting any other name (including `gen_ai.prompt` or
+`gen_ai.tool.call.arguments`) raises; tests assert that no span in a real request contains any of
+those values.
 
 ## Run with Docker
 

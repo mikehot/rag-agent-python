@@ -28,6 +28,7 @@ class AssistantTurn:
     tool_calls: list[ToolCall] = field(default_factory=list)
     finish_reason: str | None = None
     completion_tokens: int | None = None
+    prompt_tokens: int | None = None
 
 
 class MarkerFilter:
@@ -170,6 +171,7 @@ class ChatClient:
             tool_calls=tool_calls,
             finish_reason=finish,
             completion_tokens=usage.get("completion_tokens"),
+            prompt_tokens=usage.get("prompt_tokens"),
         )
 
     def complete(
@@ -215,4 +217,5 @@ class ChatClient:
             tool_calls=calls,
             finish_reason=choice.get("finish_reason"),
             completion_tokens=usage.get("completion_tokens"),
+            prompt_tokens=usage.get("prompt_tokens"),
         )

@@ -109,9 +109,14 @@ def model_turn(
 ) -> AssistantTurn:
     """One model call. Streams content deltas to ``on_event`` when the client supports it."""
     streaming = on_event is not None and hasattr(chat, "complete_stream")
+    model_name = str(getattr(chat, "model", "unknown"))
     with telemetry.tracer().start_as_current_span("llm.chat") as span:
         telemetry.set_attributes(
-            span, llm__model=str(getattr(chat, "model", "unknown")), llm__streaming=streaming
+            span,
+            gen_ai__operation__name="chat",
+            gen_ai__request__model=model_name,
+            llm__model=model_name,
+            llm__streaming=streaming,
         )
         if on_event is not None and hasattr(chat, "complete_stream"):
             turn = chat.complete_stream(
@@ -124,8 +129,19 @@ def model_turn(
             llm__finish_reason=str(turn.finish_reason),
             llm__tool_calls=len(turn.tool_calls),
         )
+        if turn.finish_reason:
+            telemetry.set_attributes(
+                span, gen_ai__response__finish_reasons=[str(turn.finish_reason)]
+            )
+        if turn.prompt_tokens is not None:
+            telemetry.set_attributes(span, gen_ai__usage__input_tokens=int(turn.prompt_tokens))
         if turn.completion_tokens is not None:
-            telemetry.set_attributes(span, llm__completion_tokens=int(turn.completion_tokens))
+            completion_tokens = int(turn.completion_tokens)
+            telemetry.set_attributes(
+                span,
+                llm__completion_tokens=completion_tokens,
+                gen_ai__usage__output_tokens=completion_tokens,
+            )
         return turn
 
 
@@ -268,7 +284,13 @@ def execute_call(
     before = len(result.trace)
     with telemetry.tracer().start_as_current_span("tool.call") as span:
         # Only the tool's name (a fixed allow-list from the server), never its arguments.
-        telemetry.set_attributes(span, tool__name=str(call.name)[:64])
+        tool_name = str(call.name)[:64]
+        telemetry.set_attributes(
+            span,
+            gen_ai__operation__name="execute_tool",
+            gen_ai__tool__name=tool_name,
+            tool__name=tool_name,
+        )
         spent = _execute_call(call, by_name, tools_backend, result, messages)
         if len(result.trace) > before:
             last = result.trace[-1]

@@ -31,8 +31,13 @@ class Settings(BaseSettings):
     # report).
     policy: Literal["single", "decompose"] = "single"
 
-    # "off" (default) or "console": spans to standard output, never any user text or secret.
-    tracing: Literal["off", "console"] = "off"
+    # "off" (default), "console" (stdout), or "otlp" (OTLP/HTTP exporter, e.g. Langfuse/Phoenix).
+    # Spans carry allow-listed operational/gen_ai.* attributes only, never user text or secrets.
+    tracing: Literal["off", "console", "otlp"] = "off"
+    # Optional OTLP/HTTP trace endpoint (e.g. http://127.0.0.1:4318/v1/traces). When empty in
+    # "otlp" mode, the OpenTelemetry SDK falls back to OTEL_EXPORTER_OTLP_TRACES_ENDPOINT /
+    # OTEL_EXPORTER_OTLP_ENDPOINT (and reads headers from OTEL_EXPORTER_OTLP_HEADERS).
+    otlp_endpoint: str = ""
 
     # Largest request body accepted. A question is at most 2000 characters (12 KB even when every
     # one is escaped as \\uXXXX), so this only stops bodies that are meant to exhaust memory.
